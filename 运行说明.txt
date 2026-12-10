@@ -1,0 +1,62 @@
+《天鉴》正视版 4K  |  本地制作与复现
+
+成片为「天鉴-正视版-4K.mp4」。画幅 16:9，3840 × 2160，60 帧/秒，12 秒。画面为 H.264 High Level 5.2，BT.709，8 位 4:2:0。声音为 AAC 双声道，48 kHz。
+
+一、环境与安装
+
+本次使用 Windows x64、Python 3.12.14、uv 0.13.5、ModernGL 5.13.0、glcontext 3.2.0、FFmpeg 9.1 full 和 NVIDIA GeForce RTX 4060 Laptop GPU（驱动 592.00）。需要提供 OpenGL 4.3 计算着色器的显卡驱动，以及可在终端调用的 ffmpeg 和 ffprobe。FFmpeg 需含 libx264 和 AAC 编码器。Python 依赖与版本见 requirements.txt。
+
+在含 make.py 的文件夹打开 PowerShell。已有 uv 和 FFmpeg 时可跳过前两条。初次安装工具后，重新打开终端使 PATH 生效。
+
+    winget install --id astral-sh.uv -e
+    winget install --id Gyan.FFmpeg -e
+    uv python install 3.12.14
+    uv venv .\work\.venv --python 3.12.14
+    $py = ".\work\.venv\Scripts\python.exe"
+    uv pip install --python $py -r .\requirements.txt
+    uv pip check --python $py
+    ffmpeg -version
+    ffprobe -version
+
+二、检查交付的 MP4
+
+    $py = ".\work\.venv\Scripts\python.exe"
+    & $py -B .\make.py verify --film ".\天鉴-正视版-4K.mp4"
+
+若已单独解压源码，把 --film 后面的参数改为实际成片路径。脚本核验时长、分辨率、帧时间戳、解码帧哈希和音轨，并检查眼神、颈部、视差和音效时点。逐秒缩略图及近眼检查图写入 work\review。
+
+三、独立生成与渲染
+
+源码包提供程序化建模、着色器、动画、合成环境声和渲染程序。单独解压即可重建，无须旧版影片、模型缓存和参考视频。使用空的工作目录。可先按需执行以下预览命令。
+
+    & $py -B .\make.py model
+    & $py -B .\make.py preview
+    & $py -B .\make.py motion
+
+model 生成六组网格。preview 渲染 8 张 4K 关键画面。motion 生成 960 × 540 的 60 fps 静音全程动作预览。首次渲染会自动生成缺少的几何和遮蔽数据。
+
+一键制作可直接运行下列命令，结果为 work\Tianjian-Forward-4K.mp4。
+
+    & $py -B .\make.py all
+
+需要分步制作时，依次执行下列命令。结果为 work\full\Tianjian-Forward-4K.mp4。
+
+    & $py -B .\make.py picture --dir ".\work\full"
+    & $py -B .\make.py sound   --dir ".\work\full"
+    & $py -B .\make.py mux     --dir ".\work\full"
+    & $py -B .\make.py verify  --dir ".\work\full"
+
+四、在原项目中复用已核对的缓存与原声
+
+本次交付使用这一流程。以下示例将复现结果写到独立的 work\reuse，避免覆盖成片。
+
+    & $py -B .\make.py all --geometry "..\..\work\tianjian_pine\geometry" --soundtrack "..\Tianjian-Forward\天鉴-正视版.mp4" --dir ".\work\reuse"
+
+--geometry 只读加载原有六组网格和三组遮蔽数据。--soundtrack 只读取正视版的 AAC 音频，直接复制到新文件。去掉这两个选项及其参数即可从源码生成全部资产和声音。不同驱动、版本及独立音频编码可能带来细微差异。
+
+五、制作设置
+
+src\render.py 在 3840 × 2160 的画面缓冲区中逐帧绘制。帧号从 0 到 719，主采样时刻为帧号除以 60，每帧 24 个子采样，快门时长为一帧的 48%，6144 × 6144 阴影贴图每帧更新三次。固定视场角，沿用 src\motion.py 中的头颈、视线和摄影机轨迹，末段在 8.333 至 9.590 秒转向镜头。src\breakage.py 控制松枝碰撞和断裂。src\sound.py 合成声场。
+
+make.py 按连续帧号每 120 帧编码一组，共六组。封装时直接连接视频数据包。各组沿用全片绝对时间。中断后只在代码和配置未变、现存分组均已完整写入时，给 picture 或 all 加 --resume 复用已通过格式检查的分组。若有损坏的半成品或已经存在的目标文件，请选新的 --dir。单帧、音频和检查图使用固定文件名。
+
